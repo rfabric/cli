@@ -41,10 +41,10 @@ spec:
       description: Base model id to fine-tune from.
       default: ""
     config-overrides:
-      description: Training config overrides as a JSON object (the template's guardrails decide which keys are allowed).
+      description: "Training config overrides as a JSON or YAML object (inline, @file, or - for stdin); the template's guardrails decide which keys are allowed."
       default: ""
     compute-overrides:
-      description: Compute overrides as a JSON object (the template's guardrails decide which keys are allowed).
+      description: "Compute overrides as a JSON or YAML object (inline, @file, or - for stdin); the template's guardrails decide which keys are allowed."
       default: ""
     run-tags:
       description: The training run's tags key=value, comma or newline separated.

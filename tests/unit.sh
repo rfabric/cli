@@ -519,10 +519,13 @@ $run_line --image $image --markdown <dir>/run.md --output json"
     "$run_line --tag git-tag=train/v1 --image $image --markdown <dir>/run.md --output json"
 
   scenario "$provider" manual training-manual RFABRIC_DATASET_VERSIONS="dsv_01JZ0000000000000000000001,
-dsv_01JZ0000000000000000000002" RFABRIC_BASE_MODEL=mdl_01JZ0000000000000000000001 RFABRIC_CONFIG_OVERRIDES='{"lr":0.1}' \
-    RFABRIC_COMPUTE_OVERRIDES='{"gpuCount":1}' RFABRIC_WAIT=true RFABRIC_WAIT_TIMEOUT=6h RFABRIC_REPLACE_PREVIOUS=true
-  check "$provider training manual run: every training input mapped" equal "$argv" \
-    "$run_line --dataset-version dsv_01JZ0000000000000000000001 --dataset-version dsv_01JZ0000000000000000000002 --base-model mdl_01JZ0000000000000000000001 --config-overrides {\"lr\":0.1} --compute-overrides {\"gpuCount\":1} --wait --wait-timeout 6h --replace-previous --markdown <dir>/run.md --output json"
+dsv_01JZ0000000000000000000002" RFABRIC_BASE_MODEL=mdl_01JZ0000000000000000000001 RFABRIC_CONFIG_OVERRIDES='lr: 0.1
+steps: 100
+' RFABRIC_COMPUTE_OVERRIDES='{"gpuCount":1}' RFABRIC_WAIT=true RFABRIC_WAIT_TIMEOUT=6h RFABRIC_REPLACE_PREVIOUS=true
+  check "$provider training manual run: every training input mapped, YAML overrides unchanged" equal "$argv" \
+    "$run_line --dataset-version dsv_01JZ0000000000000000000001 --dataset-version dsv_01JZ0000000000000000000002 --base-model mdl_01JZ0000000000000000000001 --config-overrides lr: 0.1
+steps: 100
+ --compute-overrides {\"gpuCount\":1} --wait --wait-timeout 6h --replace-previous --markdown <dir>/run.md --output json"
   check "$provider training manual run, waited: the terminal status and best checkpoint" equal \
     "$(jq -r '[.status, ."best-checkpoint-id"] | join(" ")' "$result/outputs.json")" "completed ckpt_01JZ0000000000000000000001"
 

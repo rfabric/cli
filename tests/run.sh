@@ -17,7 +17,7 @@
 #   held             the oracle holds readiness, so a job is still running when cancelled
 #
 # For the training runs: an experiment, and the launch template file
-# tests/fixtures/training/launch-templates/ci-wrapper-trainer.json (the rsi fixture trainer image
+# tests/fixtures/training/launch-templates/ci-wrapper-trainer.yaml (the rsi fixture trainer image
 # rfabric-example-rsi-fixture-trainer on the local Docker pool cpu-standard), which the GitHub
 # base-branch push applies.
 #
@@ -173,7 +173,8 @@ fixtures() {
 training_fixtures() {
   experiment=$(create experiment "$(jq -nc --arg workspace "$workspace" \
     '{workspaceId: $workspace, name: "CI wrapper test training"}')") || return 1
-  launch_template=$(jq -er .slug "$root/tests/fixtures/training/launch-templates/ci-wrapper-trainer.json")
+  launch_template=$(sed -n 's/^slug: //p' "$root/tests/fixtures/training/launch-templates/ci-wrapper-trainer.yaml")
+  [[ -n $launch_template ]]
 }
 
 cleanup() {
@@ -599,8 +600,10 @@ unexport BITBUCKET_ RFABRIC_
 
 # ------------------------------------------------------------------------------------------
 # Training: every entry point per event. The trainer is the rsi fixture trainer; its image is the
-# one the launch template file names, passed as the image input as a pipeline's build would.
-trainer_image=$(jq -er .defaultComputeConfig.image "$root/tests/fixtures/training/launch-templates/ci-wrapper-trainer.json")
+# one the launch template file names, passed as the image input as a pipeline's build would. The
+# file is in the canonical YAML layout (SPEC-30): the image is defaultComputeConfig's only image key.
+trainer_image=$(sed -n 's/^  image: //p' "$root/tests/fixtures/training/launch-templates/ci-wrapper-trainer.yaml")
+[[ -n $trainer_image ]] || { echo "the launch template file names no image" >&2; exit 1; }
 # training_inputs <commit>: the inputs every training scenario shares.
 training_inputs() {
   export RFABRIC_LAUNCH_TEMPLATE=$launch_template RFABRIC_EXPERIMENT=$experiment RFABRIC_IMAGE=$trainer_image \
@@ -655,8 +658,10 @@ unset RFABRIC_DIR RFABRIC_WAIT RFABRIC_WAIT_TIMEOUT
 
 say "GitHub training action: a pull request launches, a retried step reuses the run, the comment"
 github_event pull_request refs/pull/42/merge "$work/event.json" "gh-train-pr-$run_id"
-# A long run, so it is still running when the next pipeline replaces it.
-export RFABRIC_CONFIG_OVERRIDES='{"iterations": 100000}'
+# A long run, so it is still running when the next pipeline replaces it. YAML, as a `with:` block
+# scalar passes it.
+export RFABRIC_CONFIG_OVERRIDES='iterations: 100000
+'
 github_training_steps gh-train1
 cat "$work/gh-train1/run.log"
 train1=$(output gh-train1 run-id)

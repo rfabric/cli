@@ -21,11 +21,11 @@ inputs:
     required: false
     default: ""
   config-overrides:
-    description: "Training config overrides as a JSON object (the template's guardrails decide which keys are allowed)."
+    description: "Training config overrides as a JSON or YAML object (inline, @file, or - for stdin); the template's guardrails decide which keys are allowed."
     required: false
     default: ""
   compute-overrides:
-    description: "Compute overrides as a JSON object (the template's guardrails decide which keys are allowed)."
+    description: "Compute overrides as a JSON or YAML object (inline, @file, or - for stdin); the template's guardrails decide which keys are allowed."
     required: false
     default: ""
   run-tags:

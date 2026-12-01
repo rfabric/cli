@@ -209,7 +209,7 @@ GitHub and GitLab use these names; the Bitbucket pipe uses `RFABRIC_` plus the n
 | `experiment` | experiment id the run belongs to (required) | - |
 | `dataset-versions` | dataset version ids, comma or newline separated | - |
 | `base-model` | base model id to fine-tune from | - |
-| `config-overrides`, `compute-overrides` | JSON objects; the template's guardrails decide which keys are allowed | - |
+| `config-overrides`, `compute-overrides` | JSON or YAML object (inline, @file, or - for stdin), forwarded to the CLI unchanged; the template's guardrails decide which keys are allowed | - |
 | `run-tags` | the training run's tags `key=value`, comma or newline separated (sim's `tags` selects suites) | - |
 | `image` | trainer image `<repository>@sha256:<digest>` instead of the template's (the template must allow the `image` override) | - |
 | `code-version` | the commit `image` was built from; only with `image` | - |
@@ -218,6 +218,20 @@ GitHub and GitLab use these names; the Bitbucket pipe uses `RFABRIC_` plus the n
 | `wait` | `true`: wait until the run ends | `false` |
 | `wait-timeout` | with `wait`: how long to wait (a duration, e.g. `6h`); the run keeps going after a timeout | the CLI's |
 | `replace-previous` | `true`: cancel the runs this repository launched earlier from the same ref and launch template before launching | `false` |
+
+A YAML object reads best as a block scalar (GitHub `with:`):
+
+```yaml
+      - uses: rfabric/cli/training-run@v0.1
+        with:
+          launch-template: trainer
+          experiment: ${{ vars.TRAINING_EXPERIMENT_ID }}
+          config-overrides: |
+            steps: 20000
+            batchSize: 16
+          compute-overrides: |
+            gpuCount: 2
+```
 
 ### Training outputs
 

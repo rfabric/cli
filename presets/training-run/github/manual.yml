@@ -21,11 +21,11 @@ on:
         required: false
         default: ""
       config-overrides:
-        description: Training config overrides, JSON object
+        description: Training config overrides, JSON or YAML object (inline, @file, or - for stdin)
         required: false
         default: ""
       compute-overrides:
-        description: Compute overrides, JSON object
+        description: Compute overrides, JSON or YAML object (inline, @file, or - for stdin)
         required: false
         default: ""
 permissions:

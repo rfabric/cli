@@ -23,10 +23,10 @@ variables:
     description: Dataset version id(s), comma separated
   CONFIG_OVERRIDES:
     value: ""
-    description: Training config overrides, JSON object
+    description: Training config overrides, JSON or YAML object (inline, @file, or - for stdin)
   COMPUTE_OVERRIDES:
     value: ""
-    description: Compute overrides, JSON object
+    description: Compute overrides, JSON or YAML object (inline, @file, or - for stdin)
 
 stages: [build, train]
 

@@ -98,9 +98,9 @@ variables:
   - name: RFABRIC_BASE_MODEL
     description: "Training: base model id to fine-tune from."
   - name: RFABRIC_CONFIG_OVERRIDES
-    description: "Training: config overrides as a JSON object (the template's guardrails decide which keys are allowed)."
+    description: "Training: config overrides as a JSON or YAML object (inline, @file, or - for stdin); the template's guardrails decide which keys are allowed."
   - name: RFABRIC_COMPUTE_OVERRIDES
-    description: "Training: compute overrides as a JSON object (the template's guardrails decide which keys are allowed)."
+    description: "Training: compute overrides as a JSON or YAML object (inline, @file, or - for stdin); the template's guardrails decide which keys are allowed."
   - name: RFABRIC_RUN_TAGS
     description: "Training: the run's tags key=value, comma or newline separated."
   - name: RFABRIC_CODE_VERSION
