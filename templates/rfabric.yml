@@ -1,0 +1,102 @@
+# rFabric for GitLab CI (CI.md). A project includes it from the constant CI file
+# `rfabric init` writes:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/rfabric/cli/v0.1/templates/rfabric.yml
+#
+# No inputs, no client id, no secret. The identity tokens carry the audience rfabric in every
+# environment. Three jobs, as rFabric's GitHub workflow runs them:
+#
+#   rfabric-plan    identity token; runs no repository code: reads rfabric.yaml at the commit
+#                   and asks rFabric what to build (rfabric-plan.json: plan, builds,
+#                   environment)
+#   rfabric-build   no identity token: runs the Dockerfile of each changed build folder for
+#                   the pool's platform and pushes the image to the registry the plan names,
+#                   tagged with its recipe hash (rfabric-builds.json)
+#   rfabric-submit  identity token; runs no repository code: recomputes the build recipes
+#                   from the commit, reads each pushed digest from the registry, submits it
+#                   with the digest rfabric-build reported, the event, the definitions and the
+#                   assets
+#
+# The pipeline then ends; rFabric writes the result to the merge request. The jobs run in
+# merge request pipelines and in push pipelines of the default branch and of tags, on the
+# stage test (`rfabric init` adds it to a project's `stages:` list that lacks it), and take
+# nothing from the project's `default:` or top-level `variables:`. A newer merge request
+# pipeline cancels them (auto-cancel redundant pipelines); default branch and tag pipelines
+# are never cancelled. scripts/set-version.sh stamps the image version.
+
+.rfabric-ci:
+  image:
+    name: ghcr.io/rfabric/cli:0.1.23
+    entrypoint: [""]
+  stage: test
+  inherit:
+    default: false
+    variables: false
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      interruptible: true
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  # Every job reads the same tree, Git Large File Storage content included.
+  before_script:
+    - git lfs pull
+
+rfabric-plan:
+  extends: .rfabric-ci
+  id_tokens:
+    RFABRIC_ID_TOKEN:
+      aud: rfabric
+  script:
+    - rfabric ci plan > rfabric-plan.json
+  artifacts:
+    paths: [rfabric-plan.json]
+    expire_in: 1 day
+
+rfabric-build:
+  extends: .rfabric-ci
+  needs: [rfabric-plan]
+  services:
+    - name: docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+  script:
+    - |
+      set -eu
+      : > rfabric-builds.jsonl
+      jq -r '.builds[]' rfabric-plan.json > rfabric-folders.txt
+      if [ -s rfabric-folders.txt ]; then
+        # GitLab Container Registry takes the job's own token. Amazon ECR, Google Artifact
+        # Registry and other registries: CI.md, Registries.
+        registry=$(jq -r .plan.registry.repository rfabric-plan.json)
+        if [ -n "${CI_REGISTRY:-}" ]; then
+          case $registry in
+            "$CI_REGISTRY"/*)
+              printf '%s' "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+              ;;
+          esac
+        fi
+        # Builds for a pool of another architecture run under emulation.
+        docker run --rm --privileged tonistiigi/binfmt:qemu-v10.0.4@sha256:8f58e6214f4cc9dc83ce8f5acad1ece508eb6b20e696a8c1e9f274481982c541 --install all
+        plan=$(jq -c .plan rfabric-plan.json)
+        while IFS= read -r folder; do
+          rfabric ci build --plan "$plan" --folder "$folder" >> rfabric-builds.jsonl
+        done < rfabric-folders.txt
+      fi
+      jq -s -c . rfabric-builds.jsonl > rfabric-builds.json
+  artifacts:
+    paths: [rfabric-builds.json]
+    expire_in: 1 day
+
+rfabric-submit:
+  extends: .rfabric-ci
+  needs: [rfabric-plan, rfabric-build]
+  id_tokens:
+    RFABRIC_ID_TOKEN:
+      aud: rfabric
+  script:
+    - rfabric ci submit --plan "$(jq -c .plan rfabric-plan.json)" --builds "$(cat rfabric-builds.json)"
