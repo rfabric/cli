@@ -1,6 +1,6 @@
-# Publishes ghcr.io/rfabric/cli:<version> (linux/amd64, linux/arm64) for each stable
-# release v<version> of this repository: the pinned rfabric CLI and the CI wrapper scripts, the
-# image of the Bitbucket pipe and of the GitLab template's job. A published version tag is
+# Publishes ghcr.io/rfabric/cli:<version> (linux/amd64, linux/arm64) for each stable release
+# v<version> of this repository: the pinned rfabric CLI with what `rfabric ci` needs in a CI job,
+# the image of the Bitbucket pipe and of the GitLab template's jobs. A published version tag is
 # never overwritten. Once that image exists, `promote` moves the two floating references of
 # the release line, the git tag v<major>.<minor> and the image tag <major>.<minor>, to the
 # newest stable patch of the line whose image exists, this release or a newer one

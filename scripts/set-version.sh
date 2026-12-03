@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# set-version.sh <version>: pins the wrappers to rfabric <version> (no leading v): writes
-# VERSION and stamps the defaults that cannot read VERSION at run time (the GitLab templates'
-# cli-version input, the pipe image in pipe.yml). cli-src's release workflow runs it before
-# each stable release tag.
+# set-version.sh <version>: pins the CI files to rfabric <version> (no leading v): writes
+# VERSION and stamps the copies that cannot read VERSION at run time (the CLI version of the
+# reusable workflow .github/workflows/ci.yml, the job image of templates/rfabric.yml, the pipe
+# image in pipe.yml). cli-src's release workflow runs it before each stable release tag.
 set -euo pipefail
 
 version=${1:-}
@@ -23,11 +23,12 @@ stamp() {
 }
 
 printf '%s\n' "$version" > "$root/VERSION"
-for template in sim-run training-run; do
-  stamp "$root/templates/$template.yml" \
-    "/^    cli-version:/,/^      default:/ s/^(      default: ).*/\\1\"$version\"/" \
-    "      default: \"$version\""
-done
+stamp "$root/.github/workflows/ci.yml" \
+  "s#^(  RFABRIC_CLI_VERSION: ).*#\\1\"$version\"#" \
+  "  RFABRIC_CLI_VERSION: \"$version\""
+stamp "$root/templates/rfabric.yml" \
+  "s#^(    name: ghcr\\.io/rfabric/cli:).*#\\1$version#" \
+  "    name: ghcr.io/rfabric/cli:$version"
 stamp "$root/pipe.yml" \
   "s#^(image: ghcr\\.io/rfabric/cli:).*#\\1$version#" \
   "image: ghcr.io/rfabric/cli:$version"

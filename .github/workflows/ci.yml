@@ -1,0 +1,161 @@
+# rFabric's reusable workflow: the trusted builder on GitHub Actions (CI.md). A repository
+# calls it at job level from the constant CI file `rfabric init` writes:
+#
+#   jobs:
+#     rfabric:
+#       uses: rfabric/cli/.github/workflows/ci.yml@v0.1
+#
+# No inputs, no secrets, no client id. rFabric admits an identity token only when its
+# job_workflow_ref claim names this file, so the steps of the jobs that hold the repository's
+# identity are the steps below, which a pull request cannot edit:
+#
+#   plan    identity; runs no repository code: reads rfabric.yaml at the commit and asks
+#           rFabric what to build (outputs plan, builds, environment)
+#   build   no identity; one leg per changed build folder: runs its Dockerfile for the pool's
+#           platform and pushes the image to the registry the plan names, tagged with its
+#           recipe hash
+#   submit  identity; runs no repository code: recomputes the build recipes from the commit,
+#           reads each pushed digest from the registry and submits it with the digest the build
+#           leg reported, with the event, the definitions and
+#           the assets; runs in the GitHub environment the plan names (rfabric-training,
+#           rfabric-deployment) so a protected trigger can be proven
+#
+# The pipeline then ends; rFabric's provider app writes the result to the pull request.
+# A new push to a pull request cancels the jobs of the previous one; pushes to branches and
+# tags never cancel each other. scripts/set-version.sh stamps RFABRIC_CLI_VERSION.
+name: rFabric
+
+on:
+  workflow_call:
+
+permissions: {}
+
+concurrency:
+  group: rfabric-${{ github.event_name == 'pull_request' && format('pull-request-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  RFABRIC_CLI_VERSION: "0.1.23"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
+      builds: ${{ steps.plan.outputs.builds }}
+      environment: ${{ steps.plan.outputs.environment }}
+    steps:
+      # Every job reads the same tree: Git Large File Storage content included, no Git
+      # credentials left in the clone.
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          lfs: true
+
+      - &install
+        name: Install the rFabric CLI
+        run: |
+          dir="$RUNNER_TEMP/rfabric/bin"
+          mkdir -p "$dir"
+          curl -fsSL https://get.rfabric.io/cli.sh | RFABRIC_VERSION="v$RFABRIC_CLI_VERSION" RFABRIC_INSTALL_DIR="$dir" sh
+          echo "$dir" >> "$GITHUB_PATH"
+
+      - name: Plan
+        id: plan
+        run: rfabric ci plan
+
+  build:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.builds)[0] != null
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        folder: ${{ fromJSON(needs.plan.outputs.builds) }}
+    steps:
+      - *checkout
+      - *install
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # GitHub Container Registry takes the job's own token. Amazon ECR, Google Artifact
+      # Registry and other registries: CI.md, Registries.
+      - name: Sign in to GitHub Container Registry
+        if: startsWith(fromJSON(needs.plan.outputs.plan).registry.repository, 'ghcr.io/')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build ${{ matrix.folder }}
+        id: build
+        env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+          FOLDER: ${{ matrix.folder }}
+        run: rfabric ci build --plan "$PLAN" --folder "$FOLDER"
+
+      # A matrix job keeps one leg's outputs: each leg hands its build to submit as an artifact.
+      - name: Keep the build
+        env:
+          BUILD: ${{ steps.build.outputs.build }}
+        run: printf '%s\n' "$BUILD" > "$RUNNER_TEMP/build.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rfabric-build-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/build.json
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  submit:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ needs.plan.outputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+      packages: read
+    steps:
+      - *checkout
+      - *install
+
+      # submit reads each pushed digest from the registry: a private GitHub Container Registry
+      # package needs the job's own token, read only.
+      - name: Sign in to GitHub Container Registry
+        if: startsWith(fromJSON(needs.plan.outputs.plan).registry.repository, 'ghcr.io/')
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Download the builds
+        if: needs.build.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rfabric-build-*
+          path: ${{ runner.temp }}/builds
+
+      - name: Submit
+        env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+        run: |
+          shopt -s nullglob
+          builds=("$RUNNER_TEMP"/builds/*/build.json)
+          rfabric ci submit --plan "$PLAN" --builds "$(jq -s -c . "${builds[@]}" < /dev/null)"
