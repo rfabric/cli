@@ -1,5 +1,5 @@
 name: rFabric
-image: ghcr.io/rfabric/cli:0.1.25
+image: ghcr.io/rfabric/cli:0.1.26
 category: Testing
 description: Plan, build and submit the rFabric work of rfabric.yaml for this commit in one step; rFabric writes the result to the pull request. No variables, no client id, no secret.
 repository: https://github.com/rfabric/cli

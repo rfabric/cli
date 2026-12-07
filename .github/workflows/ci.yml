@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RFABRIC_CLI_VERSION: "0.1.25"
+  RFABRIC_CLI_VERSION: "0.1.26"
 
 defaults:
   run:
