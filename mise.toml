@@ -2,5 +2,5 @@
 yq = "4.53.6"
 
 [tasks.test]
-description = "Check the release promotion, the version stamping of every pinned copy, and the trust boundary of the CI files (identity only in the plan and submit jobs, no input, client id or secret); no stack (tests/unit.sh)"
+description = "Check the release promotion, the version stamping of every pinned copy, and the trust boundary of the CI files (an identity in every job that runs rfabric ci, a GitHub environment for submit only, no input, client id or secret); no stack (tests/unit.sh)"
 run = "bash tests/unit.sh"

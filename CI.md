@@ -30,7 +30,7 @@ jobs:
     uses: rfabric/cli/.github/workflows/ci.yml@v0.1
 ```
 
-A called workflow can only narrow the permissions its caller grants, so the caller grants every permission one of rFabric's jobs needs; each job then keeps only its own: `plan` and `submit` the identity token, `build` the package push, `submit` a package read (it reads each pushed digest).
+A called workflow can only narrow the permissions its caller grants, so the caller grants every permission one of rFabric's jobs needs; each job then keeps only its own: `plan`, `build` and `submit` the identity token, `build` the package push, `submit` a package read (it reads each pushed digest).
 
 GitLab CI, `.gitlab-ci.yml`:
 
@@ -66,26 +66,28 @@ A repository that already has a GitLab or Bitbucket pipeline file keeps it: `rfa
 
 ## What each job does
 
-On GitHub and GitLab the work is split into three jobs, so that the job that runs your Dockerfiles never holds your repository's rFabric identity:
+On GitHub and GitLab the work is split into three jobs, so that the job that runs your Dockerfiles states nothing rFabric counts as proof:
 
 | Job (GitHub / GitLab) | rFabric identity | Runs repository code | Does |
 |---|---|---|---|
 | `plan` / `rfabric-plan` | yes | no | reads `rfabric.yaml` at the commit and asks rFabric what to build: the registry, the build folders whose content changed, and the GitHub environment the event needs |
-| `build` / `rfabric-build` | no | yes, the Dockerfiles | builds each changed folder for the platform of the pool that will run it and pushes the image to the registry named on the connected repository, tagged with its build recipe's hash, so two recipes never share a tag; GitHub builds one folder per matrix leg |
-| `submit` / `rfabric-submit` | yes | no | recomputes each build recipe (the content hash of the build folder and its Dockerfile) from the commit, reads each pushed digest from the registry, and submits it with the digest the build job reported, the event, the definitions and the assets to rFabric; then ends |
+| `build` / `rfabric-build` | only to request a registry sign-in | yes, the Dockerfiles | requests a registry sign-in from rFabric for the platform images its builds name in their build arguments (`RFABRIC_POLICY_IMAGE`, `RFABRIC_TRAINING_IMAGE`, `RFABRIC_ENRICHMENT_IMAGE`, `RFABRIC_SIMULATION_<ADAPTER>_IMAGE`), builds each changed folder with it for the platform of the pool that will run it and pushes the image to the registry named on the connected repository (a push sign-in from rFabric for the workspace's rFabric registry, the job's own registry login elsewhere), tagged with the build tag the plan names (a hash of the recipe, the platform and the platform images), so two builds never share a tag; GitHub builds one folder per matrix leg |
+| `submit` / `rfabric-submit` | yes | no | recomputes each build recipe (the content hash of the build folder and its Dockerfile) from the commit, reads each pushed digest from the registry, and submits it with the digest the build job reported and its build tag, the event, the definitions and the assets to rFabric; then ends. A platform image published after the plan makes rFabric refuse the submission (`build_tag_superseded`): run the pipeline again |
 
 The CLI reads the provider's identity token itself (GitHub `ACTIONS_ID_TOKEN_REQUEST_URL`, requested for the audience `rfabric`; GitLab `RFABRIC_ID_TOKEN`; Bitbucket `BITBUCKET_STEP_OIDC_TOKEN`) and exchanges it with rFabric; rFabric finds the connected repository by the token's issuer and repository id, so no client id is needed. A refused exchange stops the job with exit code 5 and the code `token_exchange_refused`; its message is rFabric's reason with its code, for example that the job's workflow is not the one rFabric trusts after an edited CI file (`workflow_not_trusted`), and the next step.
 
 Every job checks out the commit with its Git Large File Storage content. A file that is still an LFS pointer is reported as missing content, never validated as a scene.
 
-### Why the build job holds no identity
+### Why the build job's statements are not proof
 
 An identity token proves which job is asking, not what that job built. A pull request can edit any file in the repository, the CI file included, so a job's own statements cannot carry a required check. rFabric counts a result toward a required check, a baseline or a release only with a build proof: the commit, the build recipe and the image digest, recorded by a builder the change cannot edit.
 
-- **GitHub.** rFabric's reusable workflow is that builder. The identity token's `job_workflow_ref` claim names the workflow file that defined the job, and rFabric admits a token only when it names `rfabric/cli/.github/workflows/ci.yml`. Inside the workflow, `build` runs your Dockerfiles without `id-token`; `submit` runs no repository code and states only what it computes itself from the commit and reads from the registry.
+- **GitHub.** rFabric's reusable workflow is that builder. The identity token's `job_workflow_ref` claim names the workflow file that defined the job, and rFabric admits a token only when it names `rfabric/cli/.github/workflows/ci.yml`. Inside the workflow, `build` holds the identity token only for the CLI to request the registry sign-in its build pulls the platform images with; what your Dockerfiles can read is below. `submit` runs no repository code and states only what it computes itself from the commit and reads from the registry.
 - **GitLab.** The template keeps the same split. GitLab proves the builder only when the project's CI/CD configuration file setting points at rFabric's template (`templates/rfabric.yml@rfabric/cli`): the token's `ci_config_ref_uri` claim then names it. A project whose own `.gitlab-ci.yml` includes the template names its own file in that claim, so its builds are proven by rFabric's builder instead.
 - **Bitbucket.** The provider cannot prove which steps a pipeline ran, so `rfabric ci` plans, builds and submits in one step and its builds are unproven. A required check then needs rFabric's builder: the customer lets the rFabric app read the repository, and rFabric builds the named folders at that commit on its own compute.
 - **Other systems.** Their job signs in with a service credential, not as the connected repository, so its results are unproven whoever builds: they never satisfy the required check.
+
+A Dockerfile reads only the build folder, the build arguments and the build secrets its `rfabric.yaml` entry names, each from the job's environment variable of that name. A pull request can edit `rfabric.yaml`, so `rfabric ci build` refuses a build secret named after a variable that carries a CI identity or an rFabric credential (`ACTIONS_ID_TOKEN_REQUEST_URL`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, `RFABRIC_ID_TOKEN`, `BITBUCKET_STEP_OIDC_TOKEN`, `RFABRIC_CLIENT_SECRET`, `RFABRIC_ACCESS_TOKEN`, `RFABRIC_ROBOT_TOKEN`) and starts Docker without them, so no Dockerfile reaches the job's identity.
 
 No proof, no verdict: a check without a build proof stays pending and names what is missing. It never passes on a job's statement. A build whose image in the registry differs from the one the build job reported pushing (the tag was overwritten between the two jobs) has no build proof.
 
@@ -119,7 +121,9 @@ For Deploy on GitHub and GitLab, tag protection covers every tag pattern of the 
 
 ## Registries
 
-Images stay in your registry; rFabric stores none. The registry is named once on the connected repository.
+Your images stay in your registry; rFabric stores none. The registry is named once on the connected repository.
+
+The platform images your Dockerfiles build `FROM` (`rfabric-policy`, `rfabric-training`, `rfabric-enrichment`, `rfabric-simulation-<adapter>`) live in rFabric's distribution registry. The build job pulls them with a short-lived registry sign-in that `rfabric ci build` requests from rFabric for exactly the images the build names, signed in as the `plan` job is, so the CI files hold no credential for it. The sign-in lives in a Docker config of the build's own, deleted after the build; your own Docker sign-ins stay as they were.
 
 | Registry | How the build job signs in to push |
 |---|---|
@@ -138,7 +142,7 @@ Install the CLI (`curl -fsSL https://get.rfabric.io/cli.sh | sh`) and run `rfabr
 
 A pipeline that needs steps rFabric does not offer writes them as ordinary CI jobs that call the CLI. Every command returns typed fields with `--output json`, for example the run, its status and its best checkpoint from `rfabric run training <name> --output json`, so no text is parsed.
 
-- **Identity.** Such a job is not rFabric's workflow, so it holds none of the connected repository's grants. It signs in with a service credential an administrator creates for it, with its own permissions, trust conditions and budget (`rfabric credential create`), and passes its client id as `RFABRIC_CLIENT_ID`.
+- **Identity.** Such a job is not rFabric's workflow, so it holds none of the connected repository's grants. It signs in with a service credential an administrator creates for it, with its own permissions, trust conditions and budget (`rfabric credential create`), and passes its client id as `RFABRIC_CLIENT_ID`. A job that runs `docker build` itself on a Dockerfile built `FROM` a platform image runs `rfabric auth configure-docker` first: Docker then pulls the platform image with a registry sign-in for the job's credential.
 - **Results.** They appear in rFabric and on the pull request marked unproven. They never satisfy the required check, set a baseline or count as release evidence.
 - **No second language.** `rfabric.yaml` gets no shell steps, expressions or loops for these cases.
 
@@ -152,6 +156,6 @@ A pipeline that needs steps rFabric does not offer writes them as ordinary CI jo
 | `Dockerfile` | `ghcr.io/rfabric/cli:<version>`: the pinned CLI, git, Git LFS, jq, the Docker CLI with buildx; the pipe's image and the GitLab jobs' image |
 | `VERSION`, `scripts/set-version.sh` | The CLI version of a release; the script stamps it into `ci.yml` (`RFABRIC_CLI_VERSION`), `templates/rfabric.yml` (job image) and `pipe.yml` (pipe image). `cli-src`'s release workflow runs it before each stable release tag |
 | `.github/workflows/image.yml`, `scripts/promote.sh` | Publish the image for each stable release, then move the floating references |
-| `tests/unit.sh` | `mise run test`: the promotion, the version stamping, and the trust boundary of the CI files (an identity only for the plan and submit jobs, no input, client id or secret) |
+| `tests/unit.sh` | `mise run test`: the promotion, the version stamping, and the trust boundary of the CI files (an identity in every job that runs `rfabric ci`, a GitHub environment for `submit` only, no input, client id or secret) |
 
 `.github/workflows/image.yml` publishes the public GitHub Container Registry package `ghcr.io/rfabric/cli:<version>` for each stable release with the job token, then `scripts/promote.sh <version>` moves the git tag `v<major>.<minor>`, then the image tag `<major>.<minor>`, to the newest stable patch of the line whose image exists: that release or a newer one; a reference already there stays. If that release's own image cannot be read, the promotion fails and moves nothing. GitHub may cancel a pending promotion of the line when another one queues; the next promotion completes it. The git tag is pushed with the repository secret `RELEASE_GITHUB_TOKEN`, a token with Contents and Workflows write on `rfabric/cli`: the job token cannot hold the workflows permission, and GitHub may refuse it a tag move to a commit that changes `.github/workflows/`.
