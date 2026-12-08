@@ -11,15 +11,16 @@
 #
 #   plan    identity; runs no repository code: reads rfabric.yaml at the commit and asks
 #           rFabric what to build (outputs plan, builds, environment)
-#   build   no identity; one leg per changed build folder: runs its Dockerfile for the pool's
-#           platform and pushes the image to the registry the plan names, tagged with its
-#           recipe hash
+#   build   identity, only to request the registry sign-in its build pulls rFabric's platform
+#           images with; one leg per changed build folder: runs its Dockerfile for the pool's
+#           platform (rfabric ci build refuses a build secret that would hand it the identity,
+#           CI.md) and pushes the image to the registry the plan names, tagged with its recipe
+#           hash
 #   submit  identity; runs no repository code: recomputes the build recipes from the commit,
 #           reads each pushed digest from the registry and submits it with the digest the build
 #           leg reported, with the event, the definitions and
 #           the assets; runs in the GitHub environment the plan names (rfabric-training,
 #           rfabric-deployment) so a protected trigger can be proven
-#
 # The pipeline then ends; rFabric's provider app writes the result to the pull request.
 # A new push to a pull request cancels the jobs of the previous one; pushes to branches and
 # tags never cancel each other. scripts/set-version.sh stamps RFABRIC_CLI_VERSION.
@@ -79,6 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      id-token: write
       packages: write
     strategy:
       matrix:

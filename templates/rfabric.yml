@@ -10,9 +10,11 @@
 #   rfabric-plan    identity token; runs no repository code: reads rfabric.yaml at the commit
 #                   and asks rFabric what to build (rfabric-plan.json: plan, builds,
 #                   environment)
-#   rfabric-build   no identity token: runs the Dockerfile of each changed build folder for
-#                   the pool's platform and pushes the image to the registry the plan names,
-#                   tagged with its recipe hash (rfabric-builds.json)
+#   rfabric-build   identity token, only to request the registry sign-in its builds pull
+#                   rFabric's platform images with: runs the Dockerfile of each changed build
+#                   folder for the pool's platform (rfabric ci build refuses a build secret
+#                   that would hand it the token, CI.md) and pushes the image to the registry
+#                   the plan names, tagged with its recipe hash (rfabric-builds.json)
 #   rfabric-submit  identity token; runs no repository code: recomputes the build recipes
 #                   from the commit, reads each pushed digest from the registry, submits it
 #                   with the digest rfabric-build reported, the event, the definitions and the
@@ -56,6 +58,9 @@ rfabric-plan:
 rfabric-build:
   extends: .rfabric-ci
   needs: [rfabric-plan]
+  id_tokens:
+    RFABRIC_ID_TOKEN:
+      aud: rfabric
   services:
     - name: docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
       alias: docker

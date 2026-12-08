@@ -2,10 +2,11 @@
 # Checks that need no stack (`mise run test`): the release line promotion (scripts/promote.sh)
 # against a local git origin and a simulated registry; the version stamping
 # (scripts/set-version.sh) of every pinned copy; and the trust boundary of the CI files: on
-# GitHub (.github/workflows/ci.yml) and GitLab (templates/rfabric.yml) only the plan and submit
-# jobs hold an identity, never the job that runs the repository's Dockerfiles, the constant
-# GitHub caller in CI.md grants exactly the permissions those jobs ask for, and no CI file
-# takes an input, a client id or a secret. Needs git, jq and yq (mise.toml).
+# GitHub (.github/workflows/ci.yml) and GitLab (templates/rfabric.yml) every job that runs
+# `rfabric ci` holds an identity (plan and submit for rFabric, build for the registry sign-in),
+# only submit runs in a GitHub environment, the constant GitHub caller in CI.md grants exactly
+# the permissions those jobs ask for, and no CI file takes an input, a client id or a secret.
+# Needs git, jq and yq (mise.toml).
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -154,7 +155,7 @@ bash "$stamped/scripts/set-version.sh" v9.8.8 2> /dev/null
 check "a version that is not <major>.<minor>.<patch> exits 2" equal "$?" 2
 
 # ------------------------------------------------------------------------------------------
-say "ci.yml: identity in plan and submit only"
+say "ci.yml: an identity in every job that runs the CLI, an environment for submit only"
 workflow="$root/.github/workflows/ci.yml"
 # workflow <yq expression>: its value in ci.yml, as compact JSON.
 workflow() { yq -o=json -I=0 "$1" "$workflow"; }
@@ -162,10 +163,14 @@ check "called without inputs or secrets" equal "$(workflow '.on.workflow_call')"
 check "no permission for the workflow as a whole" equal "$(workflow '.permissions')" '{}'
 check "every job states its own permissions" equal \
   "$(workflow '[.jobs | to_entries[] | select(.value | has("permissions") | not) | .key]')" '[]'
-check "an identity token for plan and submit only" equal \
-  "$(workflow '[.jobs | to_entries[] | select(.value.permissions["id-token"] == "write") | .key]')" '["plan","submit"]'
-check "build: read the repository, push packages, no identity" equal \
-  "$(workflow '.jobs.build.permissions')" '{"contents":"read","packages":"write"}'
+# `rfabric ci plan|build|submit` each stop without an identity token (exit code 5).
+check "the jobs that run rfabric ci: plan, build, submit" equal \
+  "$(workflow '[.jobs | to_entries[] | select([.value.steps[].run // ""] | join("\n") | test("rfabric ci ")) | .key]')" \
+  '["plan","build","submit"]'
+check "an identity token for exactly the jobs that run rfabric ci" equal \
+  "$(workflow '[.jobs | to_entries[] | select(.value.permissions["id-token"] == "write") | .key]')" '["plan","build","submit"]'
+check "build: read the repository, an identity for the registry sign-in, push packages" equal \
+  "$(workflow '.jobs.build.permissions')" '{"contents":"read","id-token":"write","packages":"write"}'
 check "a GitHub environment for submit only" equal \
   "$(workflow '[.jobs | to_entries[] | select(.value | has("environment")) | .key]')" '["submit"]'
 
@@ -189,11 +194,14 @@ check "it grants exactly what the jobs ask for (jobs: $needed)" equal \
   "$(yq -o=json -I=0 '.permissions' "$caller" | jq -cS .)" "$(jq -cS . <<< "$needed")"
 
 # ------------------------------------------------------------------------------------------
-say "templates/rfabric.yml: identity in rfabric-plan and rfabric-submit only"
+say "templates/rfabric.yml: an identity token in every job that runs the CLI"
 template="$root/templates/rfabric.yml"
-check "id_tokens for rfabric-plan and rfabric-submit only" equal \
+check "the jobs that run rfabric ci: rfabric-plan, rfabric-build, rfabric-submit" equal \
+  "$(yq -o=json -I=0 '[to_entries[] | select(.value | has("script")) | select([.value.script[]] | join("\n") | test("rfabric ci ")) | .key]' "$template")" \
+  '["rfabric-plan","rfabric-build","rfabric-submit"]'
+check "id_tokens for exactly the jobs that run rfabric ci" equal \
   "$(yq -o=json -I=0 '[to_entries[] | select(.value | has("id_tokens")) | .key]' "$template")" \
-  '["rfabric-plan","rfabric-submit"]'
+  '["rfabric-plan","rfabric-build","rfabric-submit"]'
 check "one document, no spec: inputs header" equal "$(yq -N 'document_index' "$template" | sort -u)" 0
 check "every identity token carries the audience rfabric" equal \
   "$(yq -o=json -I=0 '[.[] | select(has("id_tokens")) | .id_tokens[].aud] | unique' "$template")" '["rfabric"]'
