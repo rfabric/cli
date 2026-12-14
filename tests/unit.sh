@@ -173,6 +173,16 @@ check "build: read the repository, an identity for the registry sign-in, push pa
   "$(workflow '.jobs.build.permissions')" '{"contents":"read","id-token":"write","packages":"write"}'
 check "a GitHub environment for submit only" equal \
   "$(workflow '[.jobs | to_entries[] | select(.value | has("environment")) | .key]')" '["submit"]'
+# download-artifact extracts a single matching artifact into its path and several into one
+# directory each: submit must read every leg's build file however many legs ran.
+# shellcheck disable=SC2016 # the expected text is the literal expression
+check "each build leg uploads a file named after its leg" equal \
+  "$(workflow '.jobs.build.steps[] | select(.uses // "" | test("upload-artifact")) | .with.path')" \
+  '"${{ runner.temp }}/rfabric-build-${{ strategy.job-index }}.json"'
+check "submit downloads the builds into one directory" equal \
+  "$(workflow '.jobs.submit.steps[] | select(.uses // "" | test("download-artifact")) | .with["merge-multiple"]')" true
+check "submit reads the files the legs upload" equal \
+  "$(workflow '.jobs.submit.steps[] | select(.name == "Submit") | .run' | jq -r . | grep -c 'builds/rfabric-build-\*\.json')" 1
 # A repository connected in another rFabric environment names it in its Actions variable.
 # shellcheck disable=SC2016 # the expected text is the literal expression
 check "the caller's Actions variable RFABRIC_PROFILE chooses the environment" equal \

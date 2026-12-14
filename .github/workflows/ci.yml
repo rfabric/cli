@@ -116,12 +116,12 @@ jobs:
       - name: Keep the build
         env:
           BUILD: ${{ steps.build.outputs.build }}
-        run: printf '%s\n' "$BUILD" > "$RUNNER_TEMP/build.json"
+        run: printf '%s\n' "$BUILD" > "$RUNNER_TEMP/rfabric-build-${{ strategy.job-index }}.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rfabric-build-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/build.json
+          path: ${{ runner.temp }}/rfabric-build-${{ strategy.job-index }}.json
           if-no-files-found: error
           retention-days: 1
           overwrite: true
@@ -150,17 +150,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # Each leg's file is named after its leg, so all land in one directory whether one leg ran
+      # or several (download-artifact extracts a single match into path itself).
       - name: Download the builds
         if: needs.build.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: rfabric-build-*
           path: ${{ runner.temp }}/builds
+          merge-multiple: true
 
       - name: Submit
         env:
           PLAN: ${{ needs.plan.outputs.plan }}
         run: |
           shopt -s nullglob
-          builds=("$RUNNER_TEMP"/builds/*/build.json)
+          builds=("$RUNNER_TEMP"/builds/rfabric-build-*.json)
           rfabric ci submit --plan "$PLAN" --builds "$(jq -s -c . "${builds[@]}" < /dev/null)"
