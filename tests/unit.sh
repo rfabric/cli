@@ -173,6 +173,10 @@ check "build: read the repository, an identity for the registry sign-in, push pa
   "$(workflow '.jobs.build.permissions')" '{"contents":"read","id-token":"write","packages":"write"}'
 check "a GitHub environment for submit only" equal \
   "$(workflow '[.jobs | to_entries[] | select(.value | has("environment")) | .key]')" '["submit"]'
+# A repository connected in another rFabric environment names it in its Actions variable.
+# shellcheck disable=SC2016 # the expected text is the literal expression
+check "the caller's Actions variable RFABRIC_PROFILE chooses the environment" equal \
+  "$(workflow '.env.RFABRIC_PROFILE')" '"${{ vars.RFABRIC_PROFILE }}"'
 
 # ------------------------------------------------------------------------------------------
 say "CI.md: the constant GitHub caller grants what ci.yml's jobs ask for"
@@ -225,7 +229,9 @@ say "CI files: no input, client id or secret"
 ci_files=("$workflow" "$template" "$root/pipe.yml" "$root/scripts/pipe.sh" "$root/Dockerfile")
 named=$(grep -liE 'client[-_]?(id|secret)|\$\{\{ *(secrets|inputs)\.|\$\[\[ *inputs' "${ci_files[@]}" | paste -sd ' ' -)
 check "no input, secret or client id named (found: ${named:-none})" equal "$named" ""
-check "the pipe takes no variables" equal "$(yq 'has("variables")' "$root/pipe.yml")" false
+# shellcheck disable=SC2016 # the expected text is the literal variable reference
+check "the Bitbucket step passes the pipe only the repository variable RFABRIC_PROFILE" equal \
+  "$(yq -o=json -I=0 '.definitions.steps[0].step.script[0].variables' "$bitbucket")" '{"RFABRIC_PROFILE":"$RFABRIC_PROFILE"}'
 
 echo
 if [[ $failures -gt 0 ]]; then

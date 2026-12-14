@@ -1,6 +1,6 @@
 # rFabric in CI
 
-A repository runs rFabric from one constant CI file that `rfabric init` writes once. The file holds no project facts, so it never changes: what runs, and when, lives in `rfabric.yaml`. Its one repository fact is the default branch it runs on, which `rfabric init` reads from the connected repository, else from the branch the origin remote's HEAD names (the files below show `main`). It takes no inputs, no client id and no secret, and its identity tokens carry the audience `rfabric` in every environment. The pipeline does only what needs the checkout (reads `rfabric.yaml`, builds the folders whose content changed, uploads changed assets, hands the event to rFabric) and then ends; it never waits for training or evaluation. rFabric writes the result to the pull request.
+A repository runs rFabric from one constant CI file that `rfabric init` writes once. The file holds no project facts, so it never changes: what runs, and when, lives in `rfabric.yaml`. Its one repository fact is the default branch it runs on, which `rfabric init` reads from the connected repository, else from the branch the origin remote's HEAD names (the files below show `main`). It takes no inputs, no client id and no secret, and its identity tokens carry the audience `rfabric` in every environment; the CI variable `RFABRIC_PROFILE` chooses the environment (The rFabric environment, below). The pipeline does only what needs the checkout (reads `rfabric.yaml`, builds the folders whose content changed, uploads changed assets, hands the event to rFabric) and then ends; it never waits for training or evaluation. rFabric writes the result to the pull request.
 
 | Provider | The CI file calls | Defined in this repository |
 |---|---|---|
@@ -51,6 +51,8 @@ definitions:
           audiences: [rfabric]
         script:
           - pipe: docker://ghcr.io/rfabric/cli:0.1
+            variables:
+              RFABRIC_PROFILE: $RFABRIC_PROFILE
 pipelines:
   pull-requests: {'**': [{step: *rfabric}]}
   branches: {main: [{step: *rfabric}]}
@@ -63,6 +65,18 @@ pipelines:
 A tag runs the step twice, once in each Bitbucket deployment environment: rFabric admits training only from `rfabric-training` and a deployment only from `rfabric-deployment`, and the step whose environment the tag does not need ends without starting anything.
 
 A repository that already has a GitLab or Bitbucket pipeline file keeps it: `rfabric init` adds the include and, to a `stages:` list without it, the stage `test` the jobs run on, or the step and its three triggers, and shows the diff before writing. On GitHub the file sits beside the existing workflows.
+
+## The rFabric environment
+
+The jobs act on production. A repository connected in another rFabric environment sets the CI variable `RFABRIC_PROFILE` to that environment's CLI profile (`dev`, `staging`), the same name `rfabric --profile` takes; `rfabric init` names it when the CLI's active profile is not production. The files stay byte-identical in every environment, and a pull request cannot change the variable.
+
+| Provider | Where the variable is set | How it reaches the CLI |
+|---|---|---|
+| GitHub Actions | Settings > Secrets and variables > Actions > Variables, a repository (or organization) variable | rFabric's workflow sets `RFABRIC_PROFILE: ${{ vars.RFABRIC_PROFILE }}` for its jobs |
+| GitLab CI | Settings > CI/CD > Variables, a project (or group) variable | GitLab gives project variables to every job |
+| Bitbucket Pipelines | Repository settings > Pipelines > Repository variables | the step passes it to the pipe |
+
+Empty or unset, the CLI uses production. A name that is not a built-in profile (`local`, `dev`, `staging`, `production`) stops the job with a usage error.
 
 ## What each job does
 

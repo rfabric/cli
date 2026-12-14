@@ -5,7 +5,9 @@
 #     rfabric:
 #       uses: rfabric/cli/.github/workflows/ci.yml@v0.1
 #
-# No inputs, no secrets, no client id. rFabric admits an identity token only when its
+# No inputs, no secrets, no client id. The calling repository's Actions variable
+# RFABRIC_PROFILE, when set, names the rFabric environment the jobs act on (dev, staging);
+# unset, they act on production. rFabric admits an identity token only when its
 # job_workflow_ref claim names this file, so the steps of the jobs that hold the repository's
 # identity are the steps below, which a pull request cannot edit:
 #
@@ -37,6 +39,7 @@ concurrency:
 
 env:
   RFABRIC_CLI_VERSION: "0.1.29"
+  RFABRIC_PROFILE: ${{ vars.RFABRIC_PROFILE }}
 
 defaults:
   run:

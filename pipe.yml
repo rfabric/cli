@@ -1,7 +1,7 @@
 name: rFabric
 image: ghcr.io/rfabric/cli:0.1.29
 category: Testing
-description: Plan, build and submit the rFabric work of rfabric.yaml for this commit in one step; rFabric writes the result to the pull request. No variables, no client id, no secret.
+description: Plan, build and submit the rFabric work of rfabric.yaml for this commit in one step; rFabric writes the result to the pull request. No client id, no secret.
 repository: https://github.com/rfabric/cli
 maintainer:
   name: rFabric
@@ -14,7 +14,9 @@ tags:
   - simulation
   - evaluation
   - training
-# The pipe takes no variables (CI.md, Bitbucket Pipelines). The step that runs it sets
+# The pipe takes one variable, RFABRIC_PROFILE: the rFabric environment it acts on (dev,
+# staging), production when empty; the step passes the repository variable of that name (CI.md,
+# Bitbucket Pipelines). The step that runs it sets
 # `services: [docker]` (the step builds the changed build folders) and `oidc: audiences:
 # [rfabric]` (the CLI exchanges BITBUCKET_STEP_OIDC_TOKEN); the step exits with `rfabric ci`'s
 # exit code.

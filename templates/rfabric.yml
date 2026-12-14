@@ -5,7 +5,9 @@
 #     - remote: https://raw.githubusercontent.com/rfabric/cli/v0.1/templates/rfabric.yml
 #
 # No inputs, no client id, no secret. The identity tokens carry the audience rfabric in every
-# environment. Three jobs, as rFabric's GitHub workflow runs them:
+# environment; the project's CI/CD variable RFABRIC_PROFILE, when set, names the rFabric
+# environment the jobs act on (dev, staging), unset they act on production. Three jobs, as
+# rFabric's GitHub workflow runs them:
 #
 #   rfabric-plan    identity token; runs no repository code: reads rfabric.yaml at the commit
 #                   and asks rFabric what to build (rfabric-plan.json: plan, builds,
