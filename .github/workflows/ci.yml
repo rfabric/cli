@@ -38,7 +38,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RFABRIC_CLI_VERSION: "0.1.35"
+  RFABRIC_CLI_VERSION: "0.1.36"
   RFABRIC_PROFILE: ${{ vars.RFABRIC_PROFILE }}
 
 defaults:
