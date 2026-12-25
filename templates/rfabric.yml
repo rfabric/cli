@@ -31,7 +31,7 @@
 
 .rfabric-ci:
   image:
-    name: ghcr.io/rfabric/cli:0.1.38
+    name: ghcr.io/rfabric/cli:0.1.39
     entrypoint: [""]
   stage: test
   inherit:
